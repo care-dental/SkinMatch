@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's skincare profile storing their saved skin type and latest skin observations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "savedSkinType": {
+          "type": "string",
+          "enum": ["Oily", "Dry", "Combination", "Sensitive", "Normal"],
+          "description": "User's saved skin type."
+        },
+        "skinSource": {
+          "type": "string",
+          "enum": ["selfie", "quiz"],
+          "description": "Method used to determine the skin type."
+        },
+        "observations": {
+          "type": "array",
+          "description": "Up to two short skin observations from the selfie scan or quiz."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display name from Google profile."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL from Google profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile document was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "savedSkinType", "skinSource", "observations", "createdAt", "updatedAt"]
+    },
+    "ProductScan": {
+      "title": "ProductScan",
+      "description": "A saved skincare product ingredient compatibility scan owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who owns this scan."
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Detected or user-provided skincare product name."
+        },
+        "matchScore": {
+          "type": "integer",
+          "description": "Compatibility score between 0 and 100."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["Great Match", "Use With Caution", "Avoid"],
+          "description": "Compatibility verdict category."
+        },
+        "skinTypeUsed": {
+          "type": "string",
+          "enum": ["Oily", "Dry", "Combination", "Sensitive", "Normal"],
+          "description": "Skin type used when evaluating this product."
+        },
+        "goodIngredients": {
+          "type": "array",
+          "description": "Up to 6 beneficial ingredients with short explanations."
+        },
+        "flaggedIngredients": {
+          "type": "array",
+          "description": "Up to 6 flagged ingredients with short explanations."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Short 2-sentence compatibility summary."
+        },
+        "scannedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp when the scan finished."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the scan record was stored."
+        }
+      },
+      "required": [
+        "userId",
+        "productName",
+        "matchScore",
+        "verdict",
+        "skinTypeUsed",
+        "goodIngredients",
+        "flaggedIngredients",
+        "summary",
+        "scannedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Stores each signed-in user's saved skin type and latest observations, keyed by Auth UID."
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "ProductScan" },
+      "description": "Stores each signed-in user's scanned skincare product ingredient reports for cross-device sync."
+    }
+  }
+}

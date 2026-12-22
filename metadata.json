@@ -1,0 +1,6 @@
+{
+  "name": "SkinMatch AI",
+  "description": "Mobile-first skincare companion that identifies your skin type and checks product ingredient lists against your unique skin profile using Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
