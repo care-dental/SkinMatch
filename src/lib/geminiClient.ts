@@ -8,8 +8,8 @@ import type {
   VisibleSkinMetrics,
 } from './types';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_REST_BASE = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_REST_BASE = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const VALID_SKIN_TYPES = new Set<SkinType>(['Oily', 'Dry', 'Combination', 'Sensitive', 'Normal']);
 const VALID_METRIC_LEVELS = new Set<MetricLevel>(['Low', 'Moderate', 'High']);

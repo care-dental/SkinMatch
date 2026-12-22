@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  GEMINI_MODEL,
+  GEMINI_REST_BASE,
   getGeminiApiKey,
   normalizeProductAnalysisPayload,
   normalizeSkinAnalysisPayload,
@@ -13,6 +15,14 @@ import {
   LIVE_CAPTURE_MAX_DIMENSION,
   fitInsideBounds,
 } from './imageUtils';
+
+test('Gemini REST client targets gemini-3.5-flash-lite endpoint', () => {
+  assert.equal(GEMINI_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(
+    GEMINI_REST_BASE,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
+  );
+});
 
 test('image compression defaults cap uploads at 768px and live frames at 640px with 0.75 JPEG quality', () => {
   assert.equal(DEFAULT_MAX_DIMENSION, 768);
