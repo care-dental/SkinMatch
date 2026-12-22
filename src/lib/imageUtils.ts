@@ -1,30 +1,70 @@
+export const DEFAULT_MAX_DIMENSION = 768;
+export const DEFAULT_JPEG_QUALITY = 0.75;
+
 /**
- * Resizes an uploaded or captured image File/dataURL into a crisp, compact JPEG data URL
- * so mobile camera photos stay fast and well within API payload limits.
+ * Resizes and compresses an uploaded/captured File or data URL using an offscreen
+ * HTML canvas capped at maxDimension (default 768px) and JPEG quality (default 0.75).
+ * For File inputs, uses URL.createObjectURL and revokes it immediately after drawing
+ * so multi-megabyte mobile camera photos never spike JS heap RAM.
  */
 export async function compressImageToDataUrl(
   fileOrDataUrl: File | string,
-  maxDimension = 1280,
-  quality = 0.84
+  maxDimension = DEFAULT_MAX_DIMENSION,
+  quality = DEFAULT_JPEG_QUALITY
 ): Promise<string> {
-  const sourceUrl =
-    typeof fileOrDataUrl === 'string'
-      ? fileOrDataUrl
-      : await readFileAsDataUrl(fileOrDataUrl);
+  let objectUrl: string | null = null;
+  let src: string;
 
-  const img = await loadImage(sourceUrl);
-  const { width, height } = fitInsideBounds(img.naturalWidth || img.width, img.naturalHeight || img.height, maxDimension);
+  if (typeof fileOrDataUrl === 'string') {
+    src = fileOrDataUrl;
+  } else {
+    objectUrl = URL.createObjectURL(fileOrDataUrl);
+    src = objectUrl;
+  }
 
+  const revokeObjectUrl = () => {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+    }
+  };
+
+  let img: HTMLImageElement | null = null;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return sourceUrl;
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(img, 0, 0, width, height);
-  return canvas.toDataURL('image/jpeg', quality);
+  try {
+    img = await loadImage(src);
+    const { width, height } = fitInsideBounds(
+      img.naturalWidth || img.width,
+      img.naturalHeight || img.height,
+      maxDimension
+    );
+
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not initialize image compressor.');
+    }
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    // Revoke blob URL immediately after drawing to free camera image buffer ASAP.
+    revokeObjectUrl();
+
+    return canvas.toDataURL('image/jpeg', quality);
+  } finally {
+    revokeObjectUrl();
+    if (img) {
+      img.onload = null;
+      img.onerror = null;
+      img.src = '';
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
@@ -34,31 +74,17 @@ export async function createThumbnailDataUrl(dataUrl: string): Promise<string> {
   return compressImageToDataUrl(dataUrl, 360, 0.72);
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Could not read the selected image file.'));
-      }
-    };
-    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
     img.src = src;
   });
 }
 
-function fitInsideBounds(
+export function fitInsideBounds(
   width: number,
   height: number,
   maxDimension: number

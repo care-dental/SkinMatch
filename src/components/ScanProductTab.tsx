@@ -10,13 +10,14 @@ import {
   RotateCcw,
   TriangleAlert,
 } from 'lucide-react';
+import { analyzeProductWithGemini } from '../lib/geminiClient';
 import { compressImageToDataUrl, createThumbnailDataUrl } from '../lib/imageUtils';
 import {
   SKIN_TYPE_LIST,
   createScanId,
   parseImageDataUrl,
 } from '../lib/skinLogic';
-import type { ProductScanRecord, ProductVerdict, SkinProfile, SkinType } from '../lib/types';
+import type { ProductScanRecord, SkinProfile, SkinType } from '../lib/types';
 import { ScoreRing } from './ScoreRing';
 import { VerdictBadge } from './VerdictBadge';
 
@@ -70,20 +71,12 @@ export function ScanProductTab({
     setError(null);
 
     try {
-      const response = await fetch('/api/analyze-product', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          base64Data: parsed.base64Data,
-          mimeType: parsed.mimeType,
-          skinType: activeSkinType,
-          productHint: productHint.trim(),
-        }),
+      const analysis = await analyzeProductWithGemini({
+        base64Data: parsed.base64Data,
+        mimeType: parsed.mimeType,
+        skinType: activeSkinType,
+        productHint: productHint.trim(),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Could not analyze that product label.');
-      }
 
       let thumbnailDataUrl: string | undefined;
       try {
@@ -94,12 +87,7 @@ export function ScanProductTab({
 
       const record: ProductScanRecord = {
         id: createScanId(),
-        productName: String(data.productName || 'Skincare Product'),
-        matchScore: Number(data.matchScore ?? 0),
-        verdict: data.verdict as ProductVerdict,
-        goodIngredients: Array.isArray(data.goodIngredients) ? data.goodIngredients : [],
-        flaggedIngredients: Array.isArray(data.flaggedIngredients) ? data.flaggedIngredients : [],
-        summary: String(data.summary || ''),
+        ...analysis,
         skinTypeUsed: activeSkinType,
         scannedAt: new Date().toISOString(),
         thumbnailDataUrl,
@@ -120,7 +108,7 @@ export function ScanProductTab({
     setResult(null);
 
     try {
-      const compressed = await compressImageToDataUrl(file, 1280, 0.86);
+      const compressed = await compressImageToDataUrl(file, 768, 0.75);
       setLabelPreview(compressed);
       await runProductAnalysis(compressed);
     } catch (err) {

@@ -12,6 +12,7 @@ import {
   RotateCcw,
   ScanFace,
 } from 'lucide-react';
+import { analyzeSkinWithGemini } from '../lib/geminiClient';
 import { compressImageToDataUrl } from '../lib/imageUtils';
 import {
   SKIN_QUIZ_QUESTIONS,
@@ -19,7 +20,7 @@ import {
   calculateQuizSkinType,
   parseImageDataUrl,
 } from '../lib/skinLogic';
-import type { MetricLevel, SkinAnalysisResult, SkinProfile, SkinType } from '../lib/types';
+import type { MetricLevel, SkinAnalysisResult, SkinProfile } from '../lib/types';
 
 interface ScanSkinTabProps {
   currentProfile: SkinProfile | null;
@@ -89,22 +90,8 @@ export function ScanSkinTab({
     setSavedJustNow(false);
 
     try {
-      const response = await fetch('/api/analyze-skin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Could not analyze selfie right now.');
-      }
-
-      setResult({
-        skinType: data.skinType as SkinType,
-        observations: Array.isArray(data.observations) ? data.observations.slice(0, 2) : [],
-        visibleMetrics: data.visibleMetrics,
-        source: 'selfie',
-      });
+      const analysis = await analyzeSkinWithGemini(parsed);
+      setResult(analysis);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to analyze selfie. Please try again.');
     } finally {
@@ -119,7 +106,7 @@ export function ScanSkinTab({
     setSavedJustNow(false);
 
     try {
-      const compressed = await compressImageToDataUrl(file, 1280, 0.85);
+      const compressed = await compressImageToDataUrl(file, 768, 0.75);
       setSelfiePreview(compressed);
       await runSelfieAnalysis(compressed);
     } catch (err) {
