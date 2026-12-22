@@ -67,11 +67,58 @@ export async function compressImageToDataUrl(
   }
 }
 
+export const LIVE_CAPTURE_MAX_DIMENSION = 640;
+export const LIVE_CAPTURE_JPEG_QUALITY = 0.75;
+
 /**
  * Generates a small thumbnail (~360px) suitable for storing in localStorage history records.
  */
 export async function createThumbnailDataUrl(dataUrl: string): Promise<string> {
   return compressImageToDataUrl(dataUrl, 360, 0.72);
+}
+
+/**
+ * Captures the current frame from a live <video> element onto an offscreen canvas,
+ * scaled to at most maxDimension (default 640px) and compressed as JPEG (default 0.75).
+ * Clears canvas backing buffers immediately afterwards to keep mobile RAM usage low.
+ */
+export function captureVideoFrameToDataUrl(
+  video: HTMLVideoElement,
+  maxDimension = LIVE_CAPTURE_MAX_DIMENSION,
+  quality = LIVE_CAPTURE_JPEG_QUALITY,
+  mirror = false
+): string {
+  const sourceWidth = video.videoWidth;
+  const sourceHeight = video.videoHeight;
+  if (!sourceWidth || !sourceHeight) {
+    throw new Error('Camera is still warming up. Please try capturing again.');
+  }
+
+  const { width, height } = fitInsideBounds(sourceWidth, sourceHeight, maxDimension);
+  const canvas = document.createElement('canvas');
+
+  try {
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not capture frame from camera.');
+    }
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+
+    if (mirror) {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
+
+    ctx.drawImage(video, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {

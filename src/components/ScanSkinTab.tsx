@@ -21,6 +21,7 @@ import {
   parseImageDataUrl,
 } from '../lib/skinLogic';
 import type { MetricLevel, SkinAnalysisResult, SkinProfile } from '../lib/types';
+import { LiveCameraViewfinder } from './LiveCameraViewfinder';
 
 interface ScanSkinTabProps {
   currentProfile: SkinProfile | null;
@@ -62,6 +63,8 @@ export function ScanSkinTab({
 
   // Selfie scan state
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraFallbackMessage, setCameraFallbackMessage] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cameraBlockedNotice, setCameraBlockedNotice] = useState(false);
@@ -101,6 +104,7 @@ export function ScanSkinTab({
 
   async function handleFileSelected(file: File, fromCamera: boolean) {
     setError(null);
+    setCameraOpen(false);
     setCameraBlockedNotice(false);
     setResult(null);
     setSavedJustNow(false);
@@ -115,6 +119,31 @@ export function ScanSkinTab({
       }
       setError(err instanceof Error ? err.message : 'Could not load that image.');
     }
+  }
+
+  function handleLiveCapture(dataUrl: string) {
+    setCameraOpen(false);
+    setCameraFallbackMessage(null);
+    setCameraBlockedNotice(false);
+    setError(null);
+    setResult(null);
+    setSavedJustNow(false);
+    setSelfiePreview(dataUrl);
+    void runSelfieAnalysis(dataUrl);
+  }
+
+  function handleLiveCameraFallback(reason: string) {
+    setCameraOpen(false);
+    setCameraFallbackMessage(reason);
+  }
+
+  function handleOpenLiveCamera() {
+    setError(null);
+    setResult(null);
+    setSavedJustNow(false);
+    setSelfiePreview(null);
+    setCameraFallbackMessage(null);
+    setCameraOpen(true);
   }
 
   function handleCameraLabelClick() {
@@ -150,6 +179,7 @@ export function ScanSkinTab({
 
   function handleSwitchMode(nextMode: Mode) {
     setMode(nextMode);
+    setCameraOpen(false);
     setResult(null);
     setError(null);
     setSavedJustNow(false);
@@ -362,7 +392,15 @@ export function ScanSkinTab({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
             <div className="lg:col-span-6">
-              {selfiePreview ? (
+              {cameraOpen ? (
+                <LiveCameraViewfinder
+                  facingMode="user"
+                  title="Live selfie camera preview"
+                  onCapture={handleLiveCapture}
+                  onClose={() => setCameraOpen(false)}
+                  onFallback={handleLiveCameraFallback}
+                />
+              ) : selfiePreview ? (
                 <div className="relative overflow-hidden rounded-2xl bg-slate-100 h-44 sm:h-56 lg:h-auto lg:aspect-[4/3] border border-slate-200/80">
                   <img
                     src={selfiePreview}
@@ -397,10 +435,10 @@ export function ScanSkinTab({
                     <ScanFace className="h-6 w-6" aria-hidden="true" />
                   </span>
                   <p className="text-[14px] font-semibold text-slate-900">
-                    Take or choose a selfie
+                    Open live camera or pick a selfie
                   </p>
                   <p className="mt-0.5 text-[12px] text-slate-500 max-w-xs">
-                    Analysis starts automatically once selected.
+                    Stays inside the app to keep memory usage low.
                   </p>
                 </div>
               )}
@@ -416,15 +454,21 @@ export function ScanSkinTab({
                 </p>
               </div>
 
-              {(cameraBlockedNotice || isInIframe) && (
+              {(cameraFallbackMessage || cameraBlockedNotice || isInIframe) && (
                 <div
                   role="note"
                   className="flex items-start gap-2.5 rounded-2xl bg-amber-50/85 border border-amber-200/80 p-3 text-[12px] text-amber-900 leading-relaxed"
                 >
                   <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />
                   <span>
-                    If your device camera is blocked inside this preview frame, open SkinMatch AI in a full browser tab. You can still tap{' '}
-                    <strong className="font-semibold">Select from Gallery</strong> right now.
+                    {cameraFallbackMessage ? (
+                      cameraFallbackMessage
+                    ) : (
+                      <>
+                        If live camera access is blocked inside this preview frame, open SkinMatch AI in a full browser tab or tap{' '}
+                        <strong className="font-semibold">Select from Gallery</strong> below.
+                      </>
+                    )}
                   </span>
                 </div>
               )}
@@ -451,28 +495,50 @@ export function ScanSkinTab({
                 </div>
               )}
 
-              <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label
-                    htmlFor="skin-camera-input"
-                    onClick={handleCameraLabelClick}
-                    className={`min-h-[48px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
-                      analyzing ? 'pointer-events-none opacity-60' : ''
-                    }`}
+              <div className="flex flex-col gap-2.5">
+                {!cameraOpen &&
+                  (cameraFallbackMessage ? (
+                    <label
+                      htmlFor="skin-camera-input"
+                      onClick={handleCameraLabelClick}
+                      className={`min-h-[48px] w-full inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
+                        analyzing ? 'pointer-events-none opacity-60' : ''
+                      }`}
+                    >
+                      <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                      Use Device Camera
+                    </label>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleOpenLiveCamera}
+                      disabled={analyzing}
+                      className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 whitespace-nowrap"
+                    >
+                      <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                      Open Live Camera
+                    </button>
+                  ))}
+
+                <label
+                  htmlFor="skin-gallery-input"
+                  className={`min-h-[48px] w-full inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 px-5 text-[14px] font-semibold text-slate-800 hover:bg-slate-50 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
+                    analyzing ? 'pointer-events-none opacity-60' : ''
+                  }`}
+                >
+                  <ImagePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                  Select from Gallery
+                </label>
+
+                {cameraFallbackMessage && !cameraOpen && (
+                  <button
+                    type="button"
+                    onClick={handleOpenLiveCamera}
+                    className="min-h-[36px] text-[12.5px] font-medium text-emerald-700 hover:text-emerald-800 transition-colors"
                   >
-                    <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-                    Take Photo
-                  </label>
-                  <label
-                    htmlFor="skin-gallery-input"
-                    className={`min-h-[48px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 px-5 text-[14px] font-semibold text-slate-800 hover:bg-slate-50 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
-                      analyzing ? 'pointer-events-none opacity-60' : ''
-                    }`}
-                  >
-                    <ImagePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-                    Select from Gallery
-                  </label>
-                </div>
+                    Try live camera again
+                  </button>
+                )}
 
                 <ul className="hidden lg:block space-y-1 pt-1 text-[13px] text-slate-500">
                   <li>Face a window or bright, even room light</li>

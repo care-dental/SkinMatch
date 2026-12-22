@@ -6,14 +6,25 @@ import {
   normalizeSkinAnalysisPayload,
   parseGeminiResponseEnvelope,
 } from './geminiClient';
-import { DEFAULT_JPEG_QUALITY, DEFAULT_MAX_DIMENSION, fitInsideBounds } from './imageUtils';
+import {
+  DEFAULT_JPEG_QUALITY,
+  DEFAULT_MAX_DIMENSION,
+  LIVE_CAPTURE_JPEG_QUALITY,
+  LIVE_CAPTURE_MAX_DIMENSION,
+  fitInsideBounds,
+} from './imageUtils';
 
-test('image compression defaults cap images at 768px and 0.75 JPEG quality', () => {
+test('image compression defaults cap uploads at 768px and live frames at 640px with 0.75 JPEG quality', () => {
   assert.equal(DEFAULT_MAX_DIMENSION, 768);
   assert.equal(DEFAULT_JPEG_QUALITY, 0.75);
+  assert.equal(LIVE_CAPTURE_MAX_DIMENSION, 640);
+  assert.equal(LIVE_CAPTURE_JPEG_QUALITY, 0.75);
   assert.deepEqual(fitInsideBounds(4000, 3000, 768), { width: 768, height: 576 });
   assert.deepEqual(fitInsideBounds(3000, 4000, 768), { width: 576, height: 768 });
   assert.deepEqual(fitInsideBounds(500, 400, 768), { width: 500, height: 400 });
+  assert.deepEqual(fitInsideBounds(1280, 960, 640), { width: 640, height: 480 });
+  assert.deepEqual(fitInsideBounds(960, 1280, 640), { width: 480, height: 640 });
+  assert.deepEqual(fitInsideBounds(640, 480, 640), { width: 640, height: 480 });
 });
 
 test('parseGeminiResponseEnvelope parses valid and fenced JSON responses', () => {

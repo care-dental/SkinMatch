@@ -18,6 +18,7 @@ import {
   parseImageDataUrl,
 } from '../lib/skinLogic';
 import type { ProductScanRecord, SkinProfile, SkinType } from '../lib/types';
+import { LiveCameraViewfinder } from './LiveCameraViewfinder';
 import { ScoreRing } from './ScoreRing';
 import { VerdictBadge } from './VerdictBadge';
 
@@ -50,6 +51,8 @@ export function ScanProductTab({
   const [isInIframe, setIsInIframe] = useState(false);
 
   const [labelPreview, setLabelPreview] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraFallbackMessage, setCameraFallbackMessage] = useState<string | null>(null);
   const [productHint, setProductHint] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +107,7 @@ export function ScanProductTab({
 
   async function handleFileSelected(file: File, fromCamera: boolean) {
     setError(null);
+    setCameraOpen(false);
     setCameraBlockedNotice(false);
     setResult(null);
 
@@ -119,6 +123,29 @@ export function ScanProductTab({
     }
   }
 
+  function handleLiveCapture(dataUrl: string) {
+    setCameraOpen(false);
+    setCameraFallbackMessage(null);
+    setCameraBlockedNotice(false);
+    setError(null);
+    setResult(null);
+    setLabelPreview(dataUrl);
+    void runProductAnalysis(dataUrl);
+  }
+
+  function handleLiveCameraFallback(reason: string) {
+    setCameraOpen(false);
+    setCameraFallbackMessage(reason);
+  }
+
+  function handleOpenLiveCamera() {
+    setError(null);
+    setResult(null);
+    setLabelPreview(null);
+    setCameraFallbackMessage(null);
+    setCameraOpen(true);
+  }
+
   function handleCameraLabelClick() {
     if (isInIframe) {
       setCameraBlockedNotice(true);
@@ -126,6 +153,7 @@ export function ScanProductTab({
   }
 
   function handleReset() {
+    setCameraOpen(false);
     setLabelPreview(null);
     setProductHint('');
     setResult(null);
@@ -302,7 +330,15 @@ export function ScanProductTab({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-center">
             <div className="lg:col-span-6">
-              {labelPreview ? (
+              {cameraOpen ? (
+                <LiveCameraViewfinder
+                  facingMode="environment"
+                  title="Live product ingredient camera preview"
+                  onCapture={handleLiveCapture}
+                  onClose={() => setCameraOpen(false)}
+                  onFallback={handleLiveCameraFallback}
+                />
+              ) : labelPreview ? (
                 <div className="relative overflow-hidden rounded-2xl bg-slate-100 h-44 sm:h-52 lg:h-auto lg:aspect-[4/3] border border-slate-200/80">
                   <img
                     src={labelPreview}
@@ -340,9 +376,9 @@ export function ScanProductTab({
                     className="h-full w-full object-cover"
                   />
                   <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-900/75 via-slate-900/35 to-transparent flex flex-col justify-end p-4 text-white">
-                    <p className="text-[14px] font-semibold">Photograph the ingredient list</p>
+                    <p className="text-[14px] font-semibold">Scan the ingredient list</p>
                     <p className="text-[12px] text-white/90">
-                      Analysis starts automatically once selected
+                      Stays inside the app to keep memory usage low
                     </p>
                   </div>
                 </div>
@@ -369,15 +405,21 @@ export function ScanProductTab({
                 />
               </div>
 
-              {(cameraBlockedNotice || isInIframe) && (
+              {(cameraFallbackMessage || cameraBlockedNotice || isInIframe) && (
                 <div
                   role="note"
                   className="flex items-start gap-2.5 rounded-2xl bg-amber-50/85 border border-amber-200/80 p-3.5 text-[13px] text-amber-900 leading-relaxed"
                 >
                   <Info className="h-4.5 w-4.5 shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />
                   <span>
-                    If your device camera is blocked inside this preview frame, open SkinMatch AI in a full browser tab. You can still tap{' '}
-                    <strong className="font-semibold">Select from Gallery</strong> right now.
+                    {cameraFallbackMessage ? (
+                      cameraFallbackMessage
+                    ) : (
+                      <>
+                        If live camera access is blocked inside this preview frame, open SkinMatch AI in a full browser tab or tap{' '}
+                        <strong className="font-semibold">Select from Gallery</strong> below.
+                      </>
+                    )}
                   </span>
                 </div>
               )}
@@ -404,26 +446,50 @@ export function ScanProductTab({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label
-                  htmlFor="product-camera-input"
-                  onClick={handleCameraLabelClick}
-                  className={`min-h-[50px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
-                    analyzing ? 'pointer-events-none opacity-60' : ''
-                  }`}
-                >
-                  <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-                  Take Photo
-                </label>
+              <div className="flex flex-col gap-2.5">
+                {!cameraOpen &&
+                  (cameraFallbackMessage ? (
+                    <label
+                      htmlFor="product-camera-input"
+                      onClick={handleCameraLabelClick}
+                      className={`min-h-[50px] w-full inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
+                        analyzing ? 'pointer-events-none opacity-60' : ''
+                      }`}
+                    >
+                      <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                      Use Device Camera
+                    </label>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleOpenLiveCamera}
+                      disabled={analyzing}
+                      className="min-h-[50px] w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-[14px] font-semibold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 whitespace-nowrap"
+                    >
+                      <Camera className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                      Open Live Camera
+                    </button>
+                  ))}
+
                 <label
                   htmlFor="product-gallery-input"
-                  className={`min-h-[50px] inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 px-5 text-[14px] font-semibold text-slate-800 hover:bg-slate-50 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
+                  className={`min-h-[50px] w-full inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white border border-slate-200 px-5 text-[14px] font-semibold text-slate-800 hover:bg-slate-50 active:scale-[0.98] transition-all focus-within:ring-2 focus-within:ring-emerald-500 whitespace-nowrap ${
                     analyzing ? 'pointer-events-none opacity-60' : ''
                   }`}
                 >
                   <ImagePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
                   Select from Gallery
                 </label>
+
+                {cameraFallbackMessage && !cameraOpen && (
+                  <button
+                    type="button"
+                    onClick={handleOpenLiveCamera}
+                    className="min-h-[36px] text-[12.5px] font-medium text-emerald-700 hover:text-emerald-800 transition-colors"
+                  >
+                    Try live camera again
+                  </button>
+                )}
               </div>
 
               <p className="text-[12px] text-slate-500 leading-relaxed">
